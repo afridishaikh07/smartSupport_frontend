@@ -37,7 +37,8 @@ export async function POST(req: Request) {
     let orderInfo = null;
 
     if (intent === "order_status" && orderId) {
-        orderInfo = orders[orderId] || null;
+        // cast orders to a string-indexable record to satisfy TypeScript
+        orderInfo = (orders as Record<string, any>)[orderId] || null;
     }
 
     // 3. GROQ LLM
