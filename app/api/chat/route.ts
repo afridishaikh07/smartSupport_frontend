@@ -1,3 +1,4 @@
+//! Finally hosted API on huggingface Spaces 
 import { NextResponse } from "next/server";
 import orders from "./orders.json";
 
@@ -6,58 +7,64 @@ function extractOrderId(str: string) {
     return match ? match[0] : null;
 }
 
+async function callHFSpace(message: string) {
+    const url = "https://afridi15-customer-intent-classifier.hf.space/gradio_api/call/predict";
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+            const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ data: [message] })
+            });
+
+            if (res.ok) {
+                return await res.json();
+            }
+        } catch (err) {
+            console.log(`HF space retry ${attempt}…`);
+        }
+
+        await new Promise(r => setTimeout(r, 1200));
+    }
+
+    return null;
+}
+
 export async function POST(req: Request) {
     const { message } = await req.json();
 
-    // 1. INTENT CLASSIFICATION
-    const backendURL = process.env.NEXT_PUBLIC_BACKEND_URL;
+    // 1. HF SPACE
+    const hfJson = await callHFSpace(message);
+    if (!hfJson) {
+        return NextResponse.json({ error: "HF space unreachable" });
+    }
 
-    const intentRes = await fetch(`${backendURL}/predict`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texts: [message] }),
-    });
+    const modelOutput = hfJson?.data?.[0] ?? "";
+    let intent = modelOutput.split("(")[0].trim().replace(/\s+/g, "_").toLowerCase();
 
-    const intentData = await intentRes.json();
-    const intentId = intentData.preds[0];
-
-    const id2label: any = {
-        0: "billing",
-        1: "complaint",
-        2: "greeting",
-        3: "order_status",
-        4: "refund",
-        5: "technical_issue",
-    };
-
-    const intent = id2label[intentId];
-
-    // 2. DB LOOKUP IF ORDER STATUS
+    // 2. Order lookup
     const orderId = extractOrderId(message);
     let orderInfo = null;
 
-    if (intent === "order_status" && orderId) {
-        // cast orders to a string-indexable record to satisfy TypeScript
+    if (intent === "track_order" && orderId) {
         orderInfo = (orders as Record<string, any>)[orderId] || null;
     }
 
-    // 3. GROQ LLM
-    const groqBody: any = {
-        model: "llama-3.1-8b-instant",
-        messages: [
-            {
-                role: "system",
-                content: `You are a customer support chatbot. Intent: ${intent}.`
-            },
-            {
-                role: "user",
-                content: message
-            }
-        ]
-    };
+    // 3. Groq LLM
+    const messages: any[] = [
+        {
+            role: "system",
+            content: `You are a customer support chatbot. User intent: ${intent}.`
+        },
+        {
+            role: "user",
+            content: message
+        }
+    ];
 
     if (orderInfo) {
-        groqBody.messages.push({
+        messages.push({
             role: "system",
             content: `ORDER_DATA: ${JSON.stringify(orderInfo)}`
         });
@@ -69,14 +76,14 @@ export async function POST(req: Request) {
             "Content-Type": "application/json",
             Authorization: `Bearer ${process.env.GROQ_API_KEY}`
         },
-        body: JSON.stringify(groqBody)
+        body: JSON.stringify({
+            model: "llama-3.1-8b-instant",
+            messages
+        })
     });
 
     const groqData = await groqRes.json();
-
-    const reply =
-        groqData.choices?.[0]?.message?.content ??
-        "Sorry, something went wrong.";
+    const reply = groqData.choices?.[0]?.message?.content ?? "Something went wrong.";
 
     return NextResponse.json({
         intent,
@@ -87,7 +94,99 @@ export async function POST(req: Request) {
 }
 
 
-// WOrking with no DB
+
+
+//! Tried with Custom Hosting but failed due to need Paid plan
+// import { NextResponse } from "next/server";
+// import orders from "./orders.json";
+
+// function extractOrderId(str: string) {
+//     const match = str.match(/\b\d{5}\b/);
+//     return match ? match[0] : null;
+// }
+
+// export async function POST(req: Request) {
+//     const { message } = await req.json();
+
+//     // 1. INTENT CLASSIFICATION
+//     const backendURL = process.env.NEXT_PUBLIC_BACKEND_URL;
+
+//     const intentRes = await fetch(`${backendURL}/predict`, {
+//         method: "POST",
+//         headers: { "Content-Type": "application/json" },
+//         body: JSON.stringify({ texts: [message] }),
+//     });
+
+//     const intentData = await intentRes.json();
+//     const intentId = intentData.preds[0];
+
+//     const id2label: any = {
+//         0: "billing",
+//         1: "complaint",
+//         2: "greeting",
+//         3: "order_status",
+//         4: "refund",
+//         5: "technical_issue",
+//     };
+
+//     const intent = id2label[intentId];
+
+//     // 2. DB LOOKUP IF ORDER STATUS
+//     const orderId = extractOrderId(message);
+//     let orderInfo = null;
+
+//     if (intent === "order_status" && orderId) {
+//         // cast orders to a string-indexable record to satisfy TypeScript
+//         orderInfo = (orders as Record<string, any>)[orderId] || null;
+//     }
+
+//     // 3. GROQ LLM
+//     const groqBody: any = {
+//         model: "llama-3.1-8b-instant",
+//         messages: [
+//             {
+//                 role: "system",
+//                 content: `You are a customer support chatbot. Intent: ${intent}.`
+//             },
+//             {
+//                 role: "user",
+//                 content: message
+//             }
+//         ]
+//     };
+
+//     if (orderInfo) {
+//         groqBody.messages.push({
+//             role: "system",
+//             content: `ORDER_DATA: ${JSON.stringify(orderInfo)}`
+//         });
+//     }
+
+//     const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+//         method: "POST",
+//         headers: {
+//             "Content-Type": "application/json",
+//             Authorization: `Bearer ${process.env.GROQ_API_KEY}`
+//         },
+//         body: JSON.stringify(groqBody)
+//     });
+
+//     const groqData = await groqRes.json();
+
+//     const reply =
+//         groqData.choices?.[0]?.message?.content ??
+//         "Sorry, something went wrong.";
+
+//     return NextResponse.json({
+//         intent,
+//         orderId,
+//         orderInfo,
+//         reply
+//     });
+// }
+
+
+//! WOrking with no DB - Its requuired to run model offline . then only it will work
 
 // import { NextResponse } from "next/server";
 
