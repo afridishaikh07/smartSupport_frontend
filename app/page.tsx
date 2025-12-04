@@ -20,7 +20,11 @@ export default function Home() {
     if (!input.trim()) return;
 
     const userMsg = input;
-    setMessages((prev) => [...prev, { role: "user", text: userMsg }]);
+
+    // 🧠 Add to local memory
+    const newMessages = [...messages, { role: "user" as const, text: userMsg }];
+
+    setMessages(newMessages);
     setInput("");
     setLoading(true);
 
@@ -28,19 +32,23 @@ export default function Home() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: userMsg }),
+        body: JSON.stringify({
+          message: userMsg,
+          memory: newMessages, // send full conversation
+        }),
       });
 
       const data = await res.json();
 
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", text: data.reply || "⚠️ Something went wrong" },
-      ]);
+      const botMsg = { role: "assistant" as const, text: String(data.reply) };
+
+      // Save memory updated
+      setMessages((prev) => [...prev, botMsg]);
+
     } catch (err) {
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", text: "⚠️ Server error" },
+        { role: "assistant" as const, text: "⚠️ Server error" },
       ]);
     }
 

@@ -18,30 +18,25 @@ async function callHFSpace(message: string) {
                 body: JSON.stringify({ data: [message] })
             });
 
-            if (res.ok) {
-                return await res.json();
-            }
-        } catch (err) {
-            console.log(`HF space retry ${attempt}…`);
-        }
-
+            if (res.ok) return await res.json();
+        } catch { }
         await new Promise(r => setTimeout(r, 1200));
     }
-
     return null;
 }
 
 export async function POST(req: Request) {
-    const { message } = await req.json();
+    const { message, memory = [] } = await req.json();
 
-    // 1. HF SPACE
-    const hfJson = await callHFSpace(message);
-    if (!hfJson) {
-        return NextResponse.json({ error: "HF space unreachable" });
-    }
+    // 1. Intent classification
+    const hfResponse = await callHFSpace(message);
+    const rawIntent = hfResponse?.data?.[0] || "unknown";
 
-    const modelOutput = hfJson?.data?.[0] ?? "";
-    let intent = modelOutput.split("(")[0].trim().replace(/\s+/g, "_").toLowerCase();
+    const intent = rawIntent
+        .split("(")[0]
+        .trim()
+        .replace(/\s+/g, "_")
+        .toLowerCase();
 
     // 2. Order lookup
     const orderId = extractOrderId(message);
@@ -51,38 +46,55 @@ export async function POST(req: Request) {
         orderInfo = (orders as Record<string, any>)[orderId] || null;
     }
 
-    // 3. Groq LLM
-    const messages: any[] = [
+    // 3. Memory (limit to last 10 messages)
+    const trimmedMemory = memory.slice(-10);
+
+    const historyMessages = trimmedMemory.map((m: any) => ({
+        role: m.role,
+        content: m.text
+    }));
+
+    // 4. LLM payload
+    const messages = [
         {
             role: "system",
-            content: `You are a customer support chatbot. User intent: ${intent}.`
+            content: "You are a helpful customer support chatbot. Use memory to understand context."
         },
+        ...historyMessages,
+
+        // Put intent AFTER memory
+        {
+            role: "system",
+            content: `Detected Intent: ${intent}.`
+        },
+
+        // Add order info here (if any)
+        ...(orderInfo
+            ? [{
+                role: "system",
+                content: `ORDER_DATA: ${JSON.stringify(orderInfo)}`
+            }]
+            : []),
+
+        // User's newest message LAST
         {
             role: "user",
             content: message
         }
     ];
 
-    if (orderInfo) {
-        messages.push({
-            role: "system",
-            content: `ORDER_DATA: ${JSON.stringify(orderInfo)}`
-        });
-    }
-
+    // 5. Send to Groq
     const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${process.env.GROQ_API_KEY}`
         },
-        body: JSON.stringify({
-            model: "llama-3.1-8b-instant",
-            messages
-        })
+        body: JSON.stringify({ model: "llama-3.1-8b-instant", messages })
     });
 
     const groqData = await groqRes.json();
+
     const reply = groqData.choices?.[0]?.message?.content ?? "Something went wrong.";
 
     return NextResponse.json({
