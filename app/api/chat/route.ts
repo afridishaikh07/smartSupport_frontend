@@ -1,111 +1,107 @@
-//! Finally hosted API on huggingface Spaces 
+//! Finally hosted API on huggingface Spaces using Gradio Client
 import { NextResponse } from "next/server";
-import orders from "./orders.json";
+import { classifyIntent } from "@/lib/classifier";
 
-function extractOrderId(str: string) {
-    const match = str.match(/\b\d{5}\b/);
+function extractOrderId(text: string) {
+    const match = text.match(/\b\d{5,10}\b/);
     return match ? match[0] : null;
 }
 
-async function callHFSpace(message: string) {
-    const url = "https://afridi15-customer-intent-classifier.hf.space/gradio_api/call/predict";
-
-    for (let attempt = 1; attempt <= 3; attempt++) {
-        try {
-            const res = await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ data: [message] })
-            });
-
-            if (res.ok) return await res.json();
-        } catch { }
-        await new Promise(r => setTimeout(r, 1200));
-    }
-    return null;
-}
-
 export async function POST(req: Request) {
-    const { message, memory = [] } = await req.json();
+    const { message, memory = [], orders_db = [] } = await req.json();
+    console.log("🔥 User message:", message);
 
-    // 1. Intent classification
-    const hfResponse = await callHFSpace(message);
-    const rawIntent = hfResponse?.data?.[0] || "unknown";
+    // ---------------------------
+    // 1️⃣ INTENT CLASSIFICATION
+    // ---------------------------
+    const intent = await classifyIntent(message);
+    console.log("🎯 Intent:", intent);
 
-    const intent = rawIntent
-        .split("(")[0]
-        .trim()
-        .replace(/\s+/g, "_")
-        .toLowerCase();
-
-    // 2. Order lookup
+    // ---------------------------
+    // 2️⃣ ORDER LOOKUP
+    // ---------------------------
     const orderId = extractOrderId(message);
     let orderInfo = null;
-
-    if (intent === "track_order" && orderId) {
-        orderInfo = (orders as Record<string, any>)[orderId] || null;
+    if (intent === "order_status" && orderId) {
+        orderInfo =
+            orders_db.find(
+                (o: any) =>
+                    String(o.orderId).trim().toLowerCase() === orderId.toLowerCase()
+            ) || null;
     }
+    console.log("📦 Order Info:", orderInfo);
 
-    // 3. Memory (limit to last 10 messages)
-    const trimmedMemory = memory.slice(-10);
-
-    const historyMessages = trimmedMemory.map((m: any) => ({
+    // ---------------------------
+    // 3️⃣ MEMORY (last 10 lines)
+    // ---------------------------
+    const history = memory.slice(-10).map((m: any) => ({
         role: m.role,
-        content: m.text
+        content: m.text,
     }));
 
-    // 4. LLM payload
+    // ---------------------------
+    // 4️⃣ BUILD LLM PAYLOAD
+    // ---------------------------
     const messages = [
         {
             role: "system",
-            content: "You are a helpful customer support chatbot. Use memory to understand context."
+            content:
+                `You are a friendly customer support chatbot.Guidelines: 
+            - Always answer in simple, short, customer 
+            - friendly sentences. 
+            - Never show raw JSON, keys, internal fields, or ORDER_DATA as- is. 
+            - When ORDER_DATA is provided, summarize it naturally. 
+            - Focus only on information a customer expects(status, expected delivery, etc.) 
+            - Do NOT ask the customer for extra details if you already have ORDER_DATA. 
+            - If some fields are missing, politely say the system does not have that information.`
         },
-        ...historyMessages,
-
-        // Put intent AFTER memory
+        ...history,
         {
             role: "system",
-            content: `Detected Intent: ${intent}.`
+            content: `Detected Intent: ${intent}`,
         },
-
-        // Add order info here (if any)
         ...(orderInfo
-            ? [{
-                role: "system",
-                content: `ORDER_DATA: ${JSON.stringify(orderInfo)}`
-            }]
+            ? [
+                {
+                    role: "system",
+                    content: `ORDER_DATA: ${JSON.stringify(orderInfo)}`,
+                },
+            ]
             : []),
-
-        // User's newest message LAST
         {
             role: "user",
-            content: message
-        }
+            content: message,
+        },
     ];
 
-    // 5. Send to Groq
-    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${process.env.GROQ_API_KEY}`
-        },
-        body: JSON.stringify({ model: "llama-3.1-8b-instant", messages })
-    });
+    // ---------------------------
+    // 5️⃣ GROQ COMPLETION
+    // ---------------------------
+    const groqRes = await fetch(
+        "https://api.groq.com/openai/v1/chat/completions",
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+            },
+            body: JSON.stringify({
+                model: "llama-3.1-8b-instant",
+                messages,
+            }),
+        }
+    );
 
     const groqData = await groqRes.json();
-
-    const reply = groqData.choices?.[0]?.message?.content ?? "Something went wrong.";
+    const reply = groqData?.choices?.[0]?.message?.content || "Error generating reply.";
 
     return NextResponse.json({
         intent,
         orderId,
         orderInfo,
-        reply
+        reply,
     });
 }
-
-
 
 
 //! Tried with Custom Hosting but failed due to need Paid plan
@@ -199,7 +195,6 @@ export async function POST(req: Request) {
 
 
 //! WOrking with no DB - Its requuired to run model offline . then only it will work
-
 // import { NextResponse } from "next/server";
 
 // export async function POST(req: { json: () => PromiseLike<{ message: any; }> | { message: any; }; }) {

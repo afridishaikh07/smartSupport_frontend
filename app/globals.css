@@ -1,31 +1,36 @@
 @import "tailwindcss";
 
+/* -------------------------
+   THEME VARIABLES
+-------------------------- */
+
+/* Default (Light) theme */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-color: #ffffff;
+  --text-color: #000000;
+
+  --bubble-user: #2563eb;
+  --bubble-assistant: #e5e7eb;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* Dark theme overrides */
+.dark {
+  --bg-color: #0b0b0b;
+  --text-color: #f4f4f4;
+
+  --bubble-user: #2563eb;
+  --bubble-assistant: #1f2937;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+/* Body applies theme variables */
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--bg-color);
+  color: var(--text-color);
   font-family: Arial, Helvetica, sans-serif;
+  transition: background 0.3s ease, color 0.3s ease;
 }
 
-
+/* Animations */
 @keyframes fadeIn {
   from {
     opacity: 0;

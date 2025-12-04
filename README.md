@@ -8,18 +8,27 @@ fetches order details, and generates natural responses.
 
 ---
 
+## 🔗 Live Demo
+
+Try the live deployed version here:
+
+👉 **https://smart-support-frontend-82t4.vercel.app/**
+
+No setup needed — open and start chatting with the AI assistant.
+
+
 ## ⭐ Features
 
 ### 🔍 Intent Classification  
 Powered by a custom fine-tuned model deployed on **HuggingFace Spaces**.  
 Detects intents such as:
 
-- `track_order`
-- `refund`
-- `complaint`
 - `billing`
+- `complaint`
+- `greeting`
+- `order_status`
+- `refund`
 - `technical_issue`
-- and 20+ more depending on your model.
 
 ### 🧠 Short-Term Memory  
 - Remembers the last **10 messages**  
@@ -45,32 +54,26 @@ Built with **Next.js + TailwindCSS** for fast, modern interface.
 
 ## 🏗 Architecture Overview
 
-User Message
-│
-▼
-Next.js Frontend (page.tsx)
-    UI
+    User Message
+            │
+            ▼
+    Next.js Frontend (page.tsx)
+            UI
     Local memory storage
-    │
-    ▼
+            │
+            ▼
     Next.js API Route (/api/chat)
-
     Calls HF Space for intent
-
     Extracts orderId from message
-
     Loads memory
-
     Builds LLM prompt
-    │
-    ▼
+            │
+            ▼
     Groq LLaMA-3 API
-
     Generates final reply
-    │
-    ▼
+            │
+            ▼
     Frontend
-
     Displays assistant message
 
 
@@ -79,16 +82,16 @@ Next.js Frontend (page.tsx)
 ## 📁 Project Structure
 
 root
-├── app/
-│ ├── api/
-│ │ └── chat/route.ts # Main backend logic
-│ └── page.tsx # Chat UI & memory
-│
-├── orders.json # Mock database
-├── public/
-│ └── model/ # (Optional ONNX local model)
-│
-└── README.md
+  ├── app/
+  │ ├── api/
+  │ │ └── chat/route.ts # Main backend logic
+  │ └── page.tsx # Chat UI & memory
+  │
+  ├── orders.json # Mock database
+  ├── public/
+  │ └── model/ # (Optional ONNX local model)
+  │
+  └── README.md
 
 
 ---
