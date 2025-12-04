@@ -1,36 +1,193 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🤖 Customer Support AI – Intent Classification + LLM Chatbot
 
-## Getting Started
+A full-stack AI-powered customer support assistant built with **Next.js**,  
+**HuggingFace Spaces (Intent Classifier)**, and **Groq LLaMA-3 LLM**.
 
-First, run the development server:
+The chatbot understands user intent, remembers conversation context (short-term memory),  
+fetches order details, and generates natural responses.
 
+---
+
+## ⭐ Features
+
+### 🔍 Intent Classification  
+Powered by a custom fine-tuned model deployed on **HuggingFace Spaces**.  
+Detects intents such as:
+
+- `track_order`
+- `refund`
+- `complaint`
+- `billing`
+- `technical_issue`
+- and 20+ more depending on your model.
+
+### 🧠 Short-Term Memory  
+- Remembers the last **10 messages**  
+- Memory resets on page reload (client-side only)  
+- Allows multi-turn conversations
+
+### 🤝 Groq LLM Integration  
+Uses **LLaMA-3.1-8B-Instant** to generate final responses.  
+Order details & intent are injected for accurate answers.
+
+### 📦 Order Lookup  
+Reads mock database from `orders.json` and returns:
+
+- order status  
+- last location  
+- expected delivery  
+- customer name  
+
+### 🎨 Clean Chat UI  
+Built with **Next.js + TailwindCSS** for fast, modern interface.
+
+---
+
+## 🏗 Architecture Overview
+
+User Message
+│
+▼
+Next.js Frontend (page.tsx)
+    UI
+    Local memory storage
+    │
+    ▼
+    Next.js API Route (/api/chat)
+
+    Calls HF Space for intent
+
+    Extracts orderId from message
+
+    Loads memory
+
+    Builds LLM prompt
+    │
+    ▼
+    Groq LLaMA-3 API
+
+    Generates final reply
+    │
+    ▼
+    Frontend
+
+    Displays assistant message
+
+
+---
+
+## 📁 Project Structure
+
+root
+├── app/
+│ ├── api/
+│ │ └── chat/route.ts # Main backend logic
+│ └── page.tsx # Chat UI & memory
+│
+├── orders.json # Mock database
+├── public/
+│ └── model/ # (Optional ONNX local model)
+│
+└── README.md
+
+
+---
+
+## 🚀 Getting Started
+
+### 1️⃣ Install Dependencies
 ```bash
+npm install
+
+2️⃣ Environment Variables
+
+Create .env.local:
+
+GROQ_API_KEY=your_groq_api_key_here
+HF_SPACE_URL=https://afridi15-customer-intent-classifier.hf.space
+
+3️⃣ Start Development Server
+
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Visit the app:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+http://localhost:3000
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+🧠 Memory System
 
-## Learn More
+The chatbot keeps a sliding window of the last 10 messages:
 
-To learn more about Next.js, take a look at the following resources:
+const trimmedMemory = memory.slice(-10);
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+This memory is sent to the LLM on every request:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+...historyMessages,
+{
+  role: "system",
+  content: `Detected Intent: ${intent}.`
+},
+{
+  role: "user",
+  content: message
+}
 
-## Deploy on Vercel
+Why short-term memory?
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+    Feels like ChatGPT
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+    Reduces LLM token usage
+
+    Avoids storing personal data
+
+    Perfect for customer support workflows
+
+🔌 API Reference
+Endpoint: /api/chat
+Request Body
+
+{
+  "message": "Track my order 12345",
+  "memory": [
+    { "role": "user", "text": "Hi" },
+    { "role": "assistant", "text": "Hello! How can I help you?" }
+  ]
+}
+
+Response
+
+{
+  "intent": "track_order",
+  "orderId": "12345",
+  "orderInfo": {
+    "status": "Shipped",
+    "expected_delivery": "2024-11-28"
+  },
+  "reply": "Your order 12345 is currently shipped..."
+}
+
+🧪 Example Intents to Try
+
+    “Where is my order?”
+
+    “Track order 12345”
+
+    “I want a refund”
+
+    “I have a complaint”
+
+    “Change my shipping address”
+
+    “Help with payment issue”
+
+🛠 Future Enhancements
+
+    🔥 Persistent memory using localStorage or sessionStorage
+
+    🔥 RAG support (vector database)
+
+    🔥 Admin dashboard for logs
+
+    🔥 Multi-language support
+
+    🔥 Voice input / TTS
