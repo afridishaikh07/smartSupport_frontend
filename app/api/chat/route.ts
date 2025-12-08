@@ -34,10 +34,13 @@ export async function POST(req: Request) {
     // ---------------------------
     // 3️⃣ MEMORY (last 10 lines)
     // ---------------------------
-    const history = memory.slice(-10).map((m: any) => ({
-        role: m.role,
-        content: m.text,
-    }));
+    const history = memory
+        .filter((m: any) => m?.text && typeof m.text === "string") // ensure valid
+        .slice(-10)
+        .map((m: any) => ({
+            role: m.role,
+            content: m.text.trim(),
+        }));
 
     // ---------------------------
     // 4️⃣ BUILD LLM PAYLOAD
@@ -93,6 +96,7 @@ export async function POST(req: Request) {
     );
 
     const groqData = await groqRes.json();
+    // console.log("🤖 Groq Response:", groqData);
     const reply = groqData?.choices?.[0]?.message?.content || "Error generating reply.";
 
     return NextResponse.json({
