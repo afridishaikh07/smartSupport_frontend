@@ -57,10 +57,10 @@ export default function MappingPage() {
             setRawData(parsed);
             setColumns(Object.keys(parsed[0]));
 
-            // Auto-map using existing function if exists
-            if (typeof autoMapColumns === "function") {
-                autoMapColumns(parsed);
-            }
+            // // Auto-map using existing function if exists
+            // if (typeof autoMapColumns === "function") {
+            //     autoMapColumns(parsed);
+            // }
 
             // optionally save instantly
             // setOrders(parsed);
